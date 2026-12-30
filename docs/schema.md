@@ -48,8 +48,9 @@ schema = build_kg_assertion_schema_v0(
   - `attributes.evidence_quote` (short verbatim snippet)
 - bounds evidence fields with `maxLength` (see `max_evidence_quote_len` and `max_original_context_len`)
 - optionally bounds the number of assertions:
-  - `max_assertions` via `maxItems`
+  - `max_assertions` via `maxItems` — `max_assertions=0` means **unbounded** (no `maxItems` is emitted)
   - if `min_assertions_when_nonempty > 0`, the schema allows either an empty list OR at least N assertions (an `anyOf` guard)
+- rejects **negative** bounds with `ValueError` — a negative cap silently becoming "no cap" is the dangerous coercion direction, and negative `maxLength` is invalid JSON Schema
 
 If the registry has no predicate ids or no entity-type ids, it raises `ValueError`.
 
@@ -109,9 +110,9 @@ Non-empty (default schema requires at least 3 assertions when not empty):
       }
     },
     {
-      "subject": "Alice",
+      "subject": "Paper X",
       "predicate": "dcterms:creator",
-      "object": "Paper X",
+      "object": "Alice",
       "attributes": { "evidence_quote": "Alice wrote Paper X." }
     },
     {

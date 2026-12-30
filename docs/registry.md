@@ -1,19 +1,20 @@
 # Semantics registry format (`semantics.yaml`)
 
-> The semantics registry is a YAML file that defines the predicate ids and entity-type ids that upstream systems are allowed to emit/ingest.
+> The semantics registry is a YAML file that defines the predicate ids, entity-type ids, and memory-relation ids that upstream systems are allowed to emit/ingest.
 
 ## Where it lives
 
 - Default, packaged registry: `abstractsemantics/semantics.yaml` (in this repo: `src/abstractsemantics/semantics.yaml`)
-- Override location at runtime: environment variable `ABSTRACTSEMANTICS_REGISTRY_PATH` (implemented by `resolve_semantics_registry_path()` in `src/abstractsemantics/registry.py`)
+- Override at runtime: pass an explicit path — `load_semantics_registry(Path("/path/to/semantics.yaml"))`
+- Deprecated override: the `ABSTRACTSEMANTICS_REGISTRY_PATH` environment variable is still honored when no explicit path is passed, but it emits a `DeprecationWarning` and will be removed — configuration goes through parameters, env vars are for credentials
 
-If `ABSTRACTSEMANTICS_REGISTRY_PATH` is set and points to a non-existent file, `resolve_semantics_registry_path()` raises `FileNotFoundError`.
+If `ABSTRACTSEMANTICS_REGISTRY_PATH` is set and points to a non-existent file or a directory, `resolve_semantics_registry_path()` raises `FileNotFoundError`.
 
 ## Top-level keys
 
-`load_semantics_registry()` (in `src/abstractsemantics/registry.py`) loads YAML via `yaml.safe_load()` and accepts these top-level keys:
+`load_semantics_registry()` (in `src/abstractsemantics/registry.py`) loads YAML with a `SafeLoader` subclass that **refuses duplicate mapping keys** (a stray pasted second `predicates:` block fails the load instead of silently replacing the vocabulary). The root of the file must be a mapping — a list or scalar root fails the load with a message naming the file. These top-level keys are accepted:
 
-- `version`: integer-ish (casts via `int()`; defaults to `0`)
+- `version`: integer (defaults to `0` when absent or null; an unparseable value warns and reads as `0`)
 - `prefixes`: mapping `prefix -> namespace_iri` (strings only)
 - `predicates`: list of predicate definitions (must contain at least 1 valid entry)
 - `entity_types`: list of entity-type definitions (may be empty, but some workflows require it)
@@ -23,13 +24,20 @@ Unknown keys are ignored.
 
 ## Loader behavior (what is and is not validated)
 
-The loader is intentionally permissive (see `src/abstractsemantics/registry.py`):
+The loader applies two standards (see `src/abstractsemantics/registry.py`): `predicates` and `entity_types` are lenient because they feed enums that fail soft, while `memory_relations` is strict because it feeds append-only journal writers (see [Validation](#validation) below).
+
+What holds for every section:
 
 - It does **not** expand CURIEs into IRIs (prefixes are loaded but not applied).
 - It does **not** validate cross-references:
   - `PredicateDef.inverse` is not checked to exist in `predicates`.
   - `EntityTypeDef.parent` is not checked to exist in `entity_types`.
-- It preserves list order and does not deduplicate entries (use `predicate_ids()` / `entity_type_ids()` if you only need the unique ids).
+- It preserves list order.
+
+Lenient-section specifics (`predicates`, `entity_types`):
+
+- Malformed items (not a mapping, or missing/blank `id`) are skipped, with one `UserWarning` per section naming the file and the count.
+- Duplicate ids keep the **first** occurrence, with a warning — every consumer resolves the same winner.
 
 ## Predicate definitions
 
@@ -40,7 +48,7 @@ Each item under `predicates` becomes a `PredicateDef` dataclass instance with:
 - `inverse` (optional): string (points to another predicate id)
 - `description` (optional): string
 
-Invalid items are skipped. If no valid predicates remain, `load_semantics_registry()` raises `ValueError`.
+Invalid items are skipped with a warning. If no valid predicates remain, `load_semantics_registry()` raises `ValueError`.
 
 ## Entity-type definitions
 
@@ -58,7 +66,7 @@ Each item under `entity_types` becomes an `EntityTypeDef` dataclass instance wit
 - `parent` (optional): string (points to another type id)
 - `description` (optional): string
 
-Invalid items are skipped. The registry loader does not currently require entity types to be present; however, `build_kg_assertion_schema_v0()` raises `ValueError` if the provided registry has no entity types.
+Invalid items are skipped with a warning. The registry loader does not currently require entity types to be present; however, `build_kg_assertion_schema_v0()` raises `ValueError` if the provided registry has no entity types.
 
 ## Memory-relation definitions
 
@@ -113,13 +121,14 @@ a malformed entry raises instead of being skipped, because a declared
 relation is written into append-only storage where a typo cannot be undone.
 The load fails when a relation:
 
+- is not a mapping, or has a missing/blank `id`;
 - has an id containing a `:` (ids must be plain words);
 - has an id that is also a `predicates` id;
 - omits `subject_role` or `object_role`;
 - is declared more than once.
 
-These rules apply to every registry, including one supplied through
-`ABSTRACTSEMANTICS_REGISTRY_PATH`. See [Troubleshooting](troubleshooting.md)
+These rules apply to every registry, including a custom one passed to
+`load_semantics_registry(path)`. See [Troubleshooting](troubleshooting.md)
 for the exact messages.
 
 ### Scope boundary
@@ -134,7 +143,7 @@ authority for each set.
 ## Minimal example
 
 ```yaml
-version: 0
+version: 2
 prefixes:
   schema: "https://schema.org/"
 predicates:

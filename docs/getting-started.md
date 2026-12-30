@@ -98,15 +98,7 @@ This package only provides the resolver and the builder (`src/abstractsemantics/
 
 ## Use a custom registry file
 
-You can point the loader (and therefore the schema builder) at a custom YAML file.
-
-Option A: environment variable (checked by `resolve_semantics_registry_path()`):
-
-```bash
-export ABSTRACTSEMANTICS_REGISTRY_PATH=/absolute/path/to/semantics.yaml
-```
-
-Option B: explicit path argument:
+You can point the loader (and therefore the schema builder) at a custom YAML file with an explicit path argument:
 
 ```python
 from pathlib import Path
@@ -115,7 +107,11 @@ from abstractsemantics import load_semantics_registry
 reg = load_semantics_registry(Path("/absolute/path/to/semantics.yaml"))
 ```
 
-If you pass an explicit `path`, the environment variable is ignored (`load_semantics_registry()` uses `path or resolve_semantics_registry_path()`).
+The `ABSTRACTSEMANTICS_REGISTRY_PATH` environment variable is still honored
+when no explicit path is passed, but it is **deprecated** and emits a
+`DeprecationWarning` — pass the path explicitly instead (env vars are for
+credentials, not configuration). An explicit `path` always wins
+(`load_semantics_registry()` uses `path or resolve_semantics_registry_path()`).
 
 A custom registry is held to the same rules as the shipped one: malformed `predicates`/`entity_types` items are skipped with a warning and at least one valid predicate id is required, while `memory_relations` problems fail the load. See [Registry format](registry.md) for the full list, and [Troubleshooting](troubleshooting.md) if a load fails.
 

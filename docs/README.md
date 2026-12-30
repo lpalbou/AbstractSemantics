@@ -13,10 +13,11 @@
 - [FAQ](faq.md): common questions and design boundaries
 - [Troubleshooting](troubleshooting.md): symptoms, causes, and fixes
 - [Development](development.md): tests, builds, release checklist
+- [Agent skill](../skills/abstractsemantics/SKILL.md): installable operating guide that teaches AI agents to use this package
 
 ## I want to…
 
-- **Load the default registry** or override it with `ABSTRACTSEMANTICS_REGISTRY_PATH`: see [Getting started](getting-started.md).
+- **Load the default registry** or a custom one via `load_semantics_registry(path)`: see [Getting started](getting-started.md).
 - **Edit/extend the YAML registry** (ids, labels, inverses, parents): see [Registry format](registry.md).
 - **Use the memory-relation vocabulary** (plain-word edge ids and their direction roles): see [Registry format](registry.md) and [Getting started](getting-started.md).
 - **Build a bounded “KG assertion” JSON Schema** for structured outputs: see [KG assertion JSON Schema](schema.md).

@@ -1,6 +1,13 @@
 # AbstractSemantics (`abstractsemantics`)
 
+[![PyPI](https://img.shields.io/pypi/v/abstractsemantics)](https://pypi.org/project/abstractsemantics/)
+[![CI](https://github.com/lpalbou/AbstractSemantics/actions/workflows/ci.yml/badge.svg)](https://github.com/lpalbou/AbstractSemantics/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/pypi/pyversions/abstractsemantics)](https://pypi.org/project/abstractsemantics/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 Central, editable semantics registry (predicates + entity types) for AbstractFramework, with helpers to build a compact JSON Schema for knowledge-graph (KG) assertion structured outputs.
+
+**What's new in 0.0.6:** stricter `memory_relations` validation, clearer loader errors, deprecation of the registry-path environment variable, and an installable agent skill — see [CHANGELOG.md](CHANGELOG.md).
 
 This package intentionally contains **definitions**, not storage:
 - prefix mappings (CURIE namespaces)
@@ -96,15 +103,17 @@ assert isinstance(schema, dict)
 
 Use a custom registry YAML (must exist on disk):
 
-```bash
-export ABSTRACTSEMANTICS_REGISTRY_PATH=/absolute/path/to/semantics.yaml
-```
-
 ```python
+from pathlib import Path
 from abstractsemantics import load_semantics_registry
 
-reg = load_semantics_registry()  # loads from ABSTRACTSEMANTICS_REGISTRY_PATH if set
+reg = load_semantics_registry(Path("/absolute/path/to/semantics.yaml"))
 ```
+
+The `ABSTRACTSEMANTICS_REGISTRY_PATH` environment variable is still honored
+when no explicit path is passed, but it is **deprecated** and emits a
+`DeprecationWarning`: pass the path explicitly — environment variables are
+for credentials, not configuration.
 
 Note: `load_semantics_registry()` only requires at least 1 predicate, but `build_kg_assertion_schema_v0()` requires both predicate ids **and** entity-type ids (it raises `ValueError` if `entity_types` is empty).
 
@@ -112,11 +121,11 @@ Note: `load_semantics_registry()` only requires at least 1 predicate, but `build
 
 ```mermaid
 flowchart LR
-  YAML[src/abstractsemantics/semantics.yaml] --> Loader[load_semantics_registry()]
-  Loader --> Reg[SemanticsRegistry]
-  Reg --> Builder[build_kg_assertion_schema_v0()]
-  Builder --> Schema[JSON Schema dict]
-  Schema --> Consumers[AbstractRuntime / other consumers]
+  YAML["src/abstractsemantics/semantics.yaml"] --> Loader["load_semantics_registry()"]
+  Loader --> Reg["SemanticsRegistry"]
+  Reg --> Builder["build_kg_assertion_schema_v0()"]
+  Builder --> Schema["JSON Schema dict"]
+  Schema --> Consumers["AbstractRuntime / other consumers"]
 ```
 
 ## Intended consumers (external)
@@ -125,6 +134,24 @@ Typical consumers include:
 - AbstractRuntime (ingestion-boundary validation and structured-output contracts)
 - authoring tools/UIs (dropdowns and semantic pickers backed by the registry)
 - ingestion pipelines and storage/query layers that want a shared, explicit allowlist of ids
+
+## For AI agents
+
+If you are an AI agent, you can register and use our agent skill
+[`abstractsemantics`](https://github.com/lpalbou/AbstractSemantics/tree/v0.0.6/skills/abstractsemantics)
+to become an expert on this package. Install it by copying the
+`skills/abstractsemantics/` folder of the version you use into your agent's skills directory
+(for example `~/.claude/skills` for Claude Code; see your agent's documentation for its skills
+directory):
+
+```bash
+SKILLS_DIR=~/.claude/skills
+tmp="$(mktemp -d)"
+git clone --depth 1 --branch v0.0.6 https://github.com/lpalbou/AbstractSemantics.git "$tmp" \
+  && mkdir -p "$SKILLS_DIR" && cp -R "$tmp/skills/abstractsemantics" "$SKILLS_DIR/" \
+  && echo "installed: $SKILLS_DIR/abstractsemantics"
+rm -rf "$tmp"
+```
 
 ## Documentation
 

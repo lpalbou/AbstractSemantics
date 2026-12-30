@@ -137,3 +137,14 @@ Promotion should remain small unless the broader scope question has been accepte
 Re-check current code before implementation. Prefer small documentation and readiness changes over
 new abstractions. Keep Semantics independent enough that lower packages can import it without
 pulling in Gateway, Runtime, Core, Memory, or model-serving dependencies.
+
+## Addendum 2026-12-30 — registry path env var DEPRECATED
+
+`ABSTRACTSEMANTICS_REGISTRY_PATH` is deprecated by operator rule: environment
+variables are for credentials only; configuration goes through explicit
+parameters. The supported override is `load_semantics_registry(path)`. The
+env var still works but emits a `DeprecationWarning`, and will be removed
+once consumers pass the path explicitly (a deployment that needs an override
+passes an explicit registry path or config value, as the Configuration
+Boundary section already recommends). Read the bullets above that name the
+env var with this deprecation in mind.

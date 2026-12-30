@@ -28,6 +28,7 @@ Included files, in order:
 - `SECURITY.md`
 - `ACKNOWLEDGMENTS.md`
 - `LICENSE`
+- `skills/abstractsemantics/SKILL.md`
 - `docs/guide/semantics/semantic-triple-prompt-v4-optimized.md`
 - `scripts/generate_llms_full.py`
 
@@ -54,7 +55,7 @@ Companion file:
 - `llms-full.txt` is an expanded snapshot generated from this manifest that embeds the contents of all repository-local links (external links are not embedded). Use it when you have a large context window or need offline grounding.
 
 Key behavior notes (source of truth: `src/abstractsemantics/`):
-- Default registry is packaged as `abstractsemantics/semantics.yaml` (override via `ABSTRACTSEMANTICS_REGISTRY_PATH` in `src/abstractsemantics/registry.py`).
+- Default registry is packaged as `abstractsemantics/semantics.yaml` (override by passing an explicit path to `load_semantics_registry()`; the `ABSTRACTSEMANTICS_REGISTRY_PATH` env var is deprecated but still honored with a `DeprecationWarning`).
 - The registry declares three separate id sets: `predicates` and `entity_types` (CURIEs, feeding the structured-output enums) and `memory_relations` (plain words, feeding memory-record edge validation). `predicates` and `memory_relations` are disjoint.
 - `predicates`/`entity_types` load leniently (malformed items are skipped with a warning); `memory_relations` problems fail the load.
 - `$ref` resolution uses schema builder defaults (`resolve_schema_ref()` calls `build_kg_assertion_schema_v0()` with default args; predicate aliases are off unless you build directly in `src/abstractsemantics/schema.py`).
@@ -95,6 +96,10 @@ Key behavior notes (source of truth: `src/abstractsemantics/`):
 - [Acknowledgments](ACKNOWLEDGMENTS.md): credits and upstream projects/standards
 - [License](LICENSE): license terms
 
+## Agent Skill
+
+- [abstractsemantics skill](skills/abstractsemantics/SKILL.md): installable operating guide for AI agents using this package (install, mental model, recipes, sharp edges)
+
 ## Ecosystem (external)
 
 - [AbstractFramework](https://github.com/lpalbou/AbstractFramework): umbrella repository
@@ -114,7 +119,14 @@ Key behavior notes (source of truth: `src/abstractsemantics/`):
 
 # AbstractSemantics (`abstractsemantics`)
 
+[![PyPI](https://img.shields.io/pypi/v/abstractsemantics)](https://pypi.org/project/abstractsemantics/)
+[![CI](https://github.com/lpalbou/AbstractSemantics/actions/workflows/ci.yml/badge.svg)](https://github.com/lpalbou/AbstractSemantics/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/pypi/pyversions/abstractsemantics)](https://pypi.org/project/abstractsemantics/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 Central, editable semantics registry (predicates + entity types) for AbstractFramework, with helpers to build a compact JSON Schema for knowledge-graph (KG) assertion structured outputs.
+
+**What's new in 0.0.6:** stricter `memory_relations` validation, clearer loader errors, deprecation of the registry-path environment variable, and an installable agent skill — see [CHANGELOG.md](CHANGELOG.md).
 
 This package intentionally contains **definitions**, not storage:
 - prefix mappings (CURIE namespaces)
@@ -210,15 +222,17 @@ assert isinstance(schema, dict)
 
 Use a custom registry YAML (must exist on disk):
 
-```bash
-export ABSTRACTSEMANTICS_REGISTRY_PATH=/absolute/path/to/semantics.yaml
-```
-
 ```python
+from pathlib import Path
 from abstractsemantics import load_semantics_registry
 
-reg = load_semantics_registry()  # loads from ABSTRACTSEMANTICS_REGISTRY_PATH if set
+reg = load_semantics_registry(Path("/absolute/path/to/semantics.yaml"))
 ```
+
+The `ABSTRACTSEMANTICS_REGISTRY_PATH` environment variable is still honored
+when no explicit path is passed, but it is **deprecated** and emits a
+`DeprecationWarning`: pass the path explicitly — environment variables are
+for credentials, not configuration.
 
 Note: `load_semantics_registry()` only requires at least 1 predicate, but `build_kg_assertion_schema_v0()` requires both predicate ids **and** entity-type ids (it raises `ValueError` if `entity_types` is empty).
 
@@ -226,11 +240,11 @@ Note: `load_semantics_registry()` only requires at least 1 predicate, but `build
 
 ```mermaid
 flowchart LR
-  YAML[src/abstractsemantics/semantics.yaml] --> Loader[load_semantics_registry()]
-  Loader --> Reg[SemanticsRegistry]
-  Reg --> Builder[build_kg_assertion_schema_v0()]
-  Builder --> Schema[JSON Schema dict]
-  Schema --> Consumers[AbstractRuntime / other consumers]
+  YAML["src/abstractsemantics/semantics.yaml"] --> Loader["load_semantics_registry()"]
+  Loader --> Reg["SemanticsRegistry"]
+  Reg --> Builder["build_kg_assertion_schema_v0()"]
+  Builder --> Schema["JSON Schema dict"]
+  Schema --> Consumers["AbstractRuntime / other consumers"]
 ```
 
 ## Intended consumers (external)
@@ -239,6 +253,24 @@ Typical consumers include:
 - AbstractRuntime (ingestion-boundary validation and structured-output contracts)
 - authoring tools/UIs (dropdowns and semantic pickers backed by the registry)
 - ingestion pipelines and storage/query layers that want a shared, explicit allowlist of ids
+
+## For AI agents
+
+If you are an AI agent, you can register and use our agent skill
+[`abstractsemantics`](https://github.com/lpalbou/AbstractSemantics/tree/v0.0.6/skills/abstractsemantics)
+to become an expert on this package. Install it by copying the
+`skills/abstractsemantics/` folder of the version you use into your agent's skills directory
+(for example `~/.claude/skills` for Claude Code; see your agent's documentation for its skills
+directory):
+
+```bash
+SKILLS_DIR=~/.claude/skills
+tmp="$(mktemp -d)"
+git clone --depth 1 --branch v0.0.6 https://github.com/lpalbou/AbstractSemantics.git "$tmp" \
+  && mkdir -p "$SKILLS_DIR" && cp -R "$tmp/skills/abstractsemantics" "$SKILLS_DIR/" \
+  && echo "installed: $SKILLS_DIR/abstractsemantics"
+rm -rf "$tmp"
+```
 
 ## Documentation
 
@@ -368,15 +400,7 @@ This package only provides the resolver and the builder (`src/abstractsemantics/
 
 ## Use a custom registry file
 
-You can point the loader (and therefore the schema builder) at a custom YAML file.
-
-Option A: environment variable (checked by `resolve_semantics_registry_path()`):
-
-```bash
-export ABSTRACTSEMANTICS_REGISTRY_PATH=/absolute/path/to/semantics.yaml
-```
-
-Option B: explicit path argument:
+You can point the loader (and therefore the schema builder) at a custom YAML file with an explicit path argument:
 
 ```python
 from pathlib import Path
@@ -385,7 +409,11 @@ from abstractsemantics import load_semantics_registry
 reg = load_semantics_registry(Path("/absolute/path/to/semantics.yaml"))
 ```
 
-If you pass an explicit `path`, the environment variable is ignored (`load_semantics_registry()` uses `path or resolve_semantics_registry_path()`).
+The `ABSTRACTSEMANTICS_REGISTRY_PATH` environment variable is still honored
+when no explicit path is passed, but it is **deprecated** and emits a
+`DeprecationWarning` — pass the path explicitly instead (env vars are for
+credentials, not configuration). An explicit `path` always wins
+(`load_semantics_registry()` uses `path or resolve_semantics_registry_path()`).
 
 A custom registry is held to the same rules as the shipped one: malformed `predicates`/`entity_types` items are skipped with a warning and at least one valid predicate id is required, while `memory_relations` problems fail the load. See [Registry format](registry.md) for the full list, and [Troubleshooting](troubleshooting.md) if a load fails.
 
@@ -431,10 +459,11 @@ A `None` result means the predicate is not recognized. Refuse it or label it as 
 - [FAQ](faq.md): common questions and design boundaries
 - [Troubleshooting](troubleshooting.md): symptoms, causes, and fixes
 - [Development](development.md): tests, builds, release checklist
+- [Agent skill](../skills/abstractsemantics/SKILL.md): installable operating guide that teaches AI agents to use this package
 
 ## I want to…
 
-- **Load the default registry** or override it with `ABSTRACTSEMANTICS_REGISTRY_PATH`: see [Getting started](getting-started.md).
+- **Load the default registry** or a custom one via `load_semantics_registry(path)`: see [Getting started](getting-started.md).
 - **Edit/extend the YAML registry** (ids, labels, inverses, parents): see [Registry format](registry.md).
 - **Use the memory-relation vocabulary** (plain-word edge ids and their direction roles): see [Registry format](registry.md) and [Getting started](getting-started.md).
 - **Build a bounded “KG assertion” JSON Schema** for structured outputs: see [KG assertion JSON Schema](schema.md).
@@ -513,7 +542,7 @@ The registry declares three separate id sets, and the distinction is the main th
 
 ## Data flow
 
-1. `load_semantics_registry()` reads YAML (default file or `ABSTRACTSEMANTICS_REGISTRY_PATH`) and returns `SemanticsRegistry`.
+1. `load_semantics_registry()` reads YAML (the packaged default, or an explicit `path` argument) and returns `SemanticsRegistry`.
 2. `build_kg_assertion_schema_v0()` uses the registry ids to build a deterministic JSON Schema dict.
 3. Consumers can reference the schema by `$ref` and resolve it via `resolve_schema_ref()`.
 4. `normalize_kg_predicate()` maps an extractor-emitted predicate back to a canonical registry id at the ingestion boundary.
@@ -523,24 +552,24 @@ The registry declares three separate id sets, and the distinction is the main th
 
 ```mermaid
 flowchart LR
-  subgraph Package[abstractsemantics (this package)]
-    YAML[src/abstractsemantics/semantics.yaml]
-    Loader[registry.load_semantics_registry()]
-    Reg[SemanticsRegistry]
-    Builder[schema.build_kg_assertion_schema_v0()]
-    Ref[schema.resolve_schema_ref()]
-    Norm[schema.normalize_kg_predicate()]
+  subgraph Package["abstractsemantics (this package)"]
+    YAML["src/abstractsemantics/semantics.yaml"]
+    Loader["registry.load_semantics_registry()"]
+    Reg["SemanticsRegistry"]
+    Builder["schema.build_kg_assertion_schema_v0()"]
+    Ref["schema.resolve_schema_ref()"]
+    Norm["schema.normalize_kg_predicate()"]
   end
 
   YAML --> Loader --> Reg --> Builder
   Ref --> Builder
   Reg --> Norm
-  Builder --> JsonSchema[JSON Schema dict]
+  Builder --> JsonSchema["JSON Schema dict"]
 
-  subgraph Consumers[Typical consumers (external)]
-    Runtime[AbstractRuntime / ingestion validation]
-    Memory[Memory-record writers]
-    Other[Other tools (UIs, pipelines, storage layers)]
+  subgraph Consumers["Typical consumers (external)"]
+    Runtime["AbstractRuntime / ingestion validation"]
+    Memory["Memory-record writers"]
+    Other["Other tools (UIs, pipelines, storage layers)"]
   end
 
   Reg --> Runtime
@@ -557,14 +586,14 @@ The loader applies two different standards, chosen by what each section feeds.
 
 ```mermaid
 flowchart TD
-  Load[load_semantics_registry()] --> Parse{Section}
-  Parse -->|predicates / entity_types| Soft[Lenient: skip malformed items, warn once per section, keep first duplicate id]
-  Parse -->|memory_relations| Hard[Strict: raise on CURIE-shaped id, predicate collision, missing direction role, or duplicate id]
-  Soft --> Enum[Structured-output enums fail soft]
-  Hard --> Journal[Append-only journal writers must never engrave a typo]
+  Load["load_semantics_registry()"] --> Parse{"Section"}
+  Parse -->|"predicates / entity_types"| Soft["Lenient: skip malformed items, warn once per section, keep first duplicate id"]
+  Parse -->|"memory_relations"| Hard["Strict: raise on malformed item, CURIE-shaped id, predicate collision, missing direction role, or duplicate id"]
+  Soft --> Enum["Structured-output enums fail soft"]
+  Hard --> Journal["Append-only journal writers must never engrave a typo"]
 ```
 
-`predicates` and `entity_types` feed model-facing enums, where a missing id degrades a result. `memory_relations` feeds writers that record edges permanently, where a wrong id is unrecoverable — so load is the last cheap place to fail. Structural failures apply to every registry, including one supplied through `ABSTRACTSEMANTICS_REGISTRY_PATH`.
+`predicates` and `entity_types` feed model-facing enums, where a missing id degrades a result. `memory_relations` feeds writers that record edges permanently, where a wrong id is unrecoverable — so load is the last cheap place to fail. Structural failures apply to every registry, including a custom one passed to `load_semantics_registry(path)`.
 
 ## Design notes (grounded in code)
 
@@ -591,20 +620,21 @@ flowchart TD
 
 # Semantics registry format (`semantics.yaml`)
 
-> The semantics registry is a YAML file that defines the predicate ids and entity-type ids that upstream systems are allowed to emit/ingest.
+> The semantics registry is a YAML file that defines the predicate ids, entity-type ids, and memory-relation ids that upstream systems are allowed to emit/ingest.
 
 ## Where it lives
 
 - Default, packaged registry: `abstractsemantics/semantics.yaml` (in this repo: `src/abstractsemantics/semantics.yaml`)
-- Override location at runtime: environment variable `ABSTRACTSEMANTICS_REGISTRY_PATH` (implemented by `resolve_semantics_registry_path()` in `src/abstractsemantics/registry.py`)
+- Override at runtime: pass an explicit path — `load_semantics_registry(Path("/path/to/semantics.yaml"))`
+- Deprecated override: the `ABSTRACTSEMANTICS_REGISTRY_PATH` environment variable is still honored when no explicit path is passed, but it emits a `DeprecationWarning` and will be removed — configuration goes through parameters, env vars are for credentials
 
-If `ABSTRACTSEMANTICS_REGISTRY_PATH` is set and points to a non-existent file, `resolve_semantics_registry_path()` raises `FileNotFoundError`.
+If `ABSTRACTSEMANTICS_REGISTRY_PATH` is set and points to a non-existent file or a directory, `resolve_semantics_registry_path()` raises `FileNotFoundError`.
 
 ## Top-level keys
 
-`load_semantics_registry()` (in `src/abstractsemantics/registry.py`) loads YAML via `yaml.safe_load()` and accepts these top-level keys:
+`load_semantics_registry()` (in `src/abstractsemantics/registry.py`) loads YAML with a `SafeLoader` subclass that **refuses duplicate mapping keys** (a stray pasted second `predicates:` block fails the load instead of silently replacing the vocabulary). The root of the file must be a mapping — a list or scalar root fails the load with a message naming the file. These top-level keys are accepted:
 
-- `version`: integer-ish (casts via `int()`; defaults to `0`)
+- `version`: integer (defaults to `0` when absent or null; an unparseable value warns and reads as `0`)
 - `prefixes`: mapping `prefix -> namespace_iri` (strings only)
 - `predicates`: list of predicate definitions (must contain at least 1 valid entry)
 - `entity_types`: list of entity-type definitions (may be empty, but some workflows require it)
@@ -614,13 +644,20 @@ Unknown keys are ignored.
 
 ## Loader behavior (what is and is not validated)
 
-The loader is intentionally permissive (see `src/abstractsemantics/registry.py`):
+The loader applies two standards (see `src/abstractsemantics/registry.py`): `predicates` and `entity_types` are lenient because they feed enums that fail soft, while `memory_relations` is strict because it feeds append-only journal writers (see [Validation](#validation) below).
+
+What holds for every section:
 
 - It does **not** expand CURIEs into IRIs (prefixes are loaded but not applied).
 - It does **not** validate cross-references:
   - `PredicateDef.inverse` is not checked to exist in `predicates`.
   - `EntityTypeDef.parent` is not checked to exist in `entity_types`.
-- It preserves list order and does not deduplicate entries (use `predicate_ids()` / `entity_type_ids()` if you only need the unique ids).
+- It preserves list order.
+
+Lenient-section specifics (`predicates`, `entity_types`):
+
+- Malformed items (not a mapping, or missing/blank `id`) are skipped, with one `UserWarning` per section naming the file and the count.
+- Duplicate ids keep the **first** occurrence, with a warning — every consumer resolves the same winner.
 
 ## Predicate definitions
 
@@ -631,7 +668,7 @@ Each item under `predicates` becomes a `PredicateDef` dataclass instance with:
 - `inverse` (optional): string (points to another predicate id)
 - `description` (optional): string
 
-Invalid items are skipped. If no valid predicates remain, `load_semantics_registry()` raises `ValueError`.
+Invalid items are skipped with a warning. If no valid predicates remain, `load_semantics_registry()` raises `ValueError`.
 
 ## Entity-type definitions
 
@@ -649,7 +686,7 @@ Each item under `entity_types` becomes an `EntityTypeDef` dataclass instance wit
 - `parent` (optional): string (points to another type id)
 - `description` (optional): string
 
-Invalid items are skipped. The registry loader does not currently require entity types to be present; however, `build_kg_assertion_schema_v0()` raises `ValueError` if the provided registry has no entity types.
+Invalid items are skipped with a warning. The registry loader does not currently require entity types to be present; however, `build_kg_assertion_schema_v0()` raises `ValueError` if the provided registry has no entity types.
 
 ## Memory-relation definitions
 
@@ -704,13 +741,14 @@ a malformed entry raises instead of being skipped, because a declared
 relation is written into append-only storage where a typo cannot be undone.
 The load fails when a relation:
 
+- is not a mapping, or has a missing/blank `id`;
 - has an id containing a `:` (ids must be plain words);
 - has an id that is also a `predicates` id;
 - omits `subject_role` or `object_role`;
 - is declared more than once.
 
-These rules apply to every registry, including one supplied through
-`ABSTRACTSEMANTICS_REGISTRY_PATH`. See [Troubleshooting](troubleshooting.md)
+These rules apply to every registry, including a custom one passed to
+`load_semantics_registry(path)`. See [Troubleshooting](troubleshooting.md)
 for the exact messages.
 
 ### Scope boundary
@@ -725,7 +763,7 @@ authority for each set.
 ## Minimal example
 
 ```yaml
-version: 0
+version: 2
 prefixes:
   schema: "https://schema.org/"
 predicates:
@@ -817,8 +855,9 @@ schema = build_kg_assertion_schema_v0(
   - `attributes.evidence_quote` (short verbatim snippet)
 - bounds evidence fields with `maxLength` (see `max_evidence_quote_len` and `max_original_context_len`)
 - optionally bounds the number of assertions:
-  - `max_assertions` via `maxItems`
+  - `max_assertions` via `maxItems` — `max_assertions=0` means **unbounded** (no `maxItems` is emitted)
   - if `min_assertions_when_nonempty > 0`, the schema allows either an empty list OR at least N assertions (an `anyOf` guard)
+- rejects **negative** bounds with `ValueError` — a negative cap silently becoming "no cap" is the dangerous coercion direction, and negative `maxLength` is invalid JSON Schema
 
 If the registry has no predicate ids or no entity-type ids, it raises `ValueError`.
 
@@ -878,9 +917,9 @@ Non-empty (default schema requires at least 3 assertions when not empty):
       }
     },
     {
-      "subject": "Alice",
+      "subject": "Paper X",
       "predicate": "dcterms:creator",
-      "object": "Paper X",
+      "object": "Alice",
       "attributes": { "evidence_quote": "Alice wrote Paper X." }
     },
     {
@@ -920,8 +959,8 @@ See `src/abstractsemantics/schema.py` for the authoritative dict.
 - `MEMORY_DIGEST_PREDICATE: str` — `"dcterms:abstract"`, the digest predicate for memory records
 - `resolve_semantics_registry_path() -> pathlib.Path`
   - default: `abstractsemantics/semantics.yaml` (in this repo: `src/abstractsemantics/semantics.yaml`)
-  - override: `ABSTRACTSEMANTICS_REGISTRY_PATH`
-- `load_semantics_registry(path: pathlib.Path | None = None) -> SemanticsRegistry`
+  - deprecated override: `ABSTRACTSEMANTICS_REGISTRY_PATH` (still honored, with a `DeprecationWarning`; pass an explicit `path` to `load_semantics_registry()` instead)
+- `load_semantics_registry(path: pathlib.Path | None = None) -> SemanticsRegistry` — `path` is the supported way to load a custom registry
 
 ### Registry entry shapes (returned objects)
 
@@ -977,8 +1016,8 @@ For concrete, executable examples that anchor expected behavior:
 
 `abstractsemantics` is a small Python package that:
 
-- ships a YAML semantics registry (`predicates` + `entity_types`)
-- provides helpers to build a compact JSON Schema dict for knowledge-graph (KG) assertion structured outputs
+- ships a YAML semantics registry with three vocabularies: `predicates` and `entity_types` (CURIEs, feeding the KG-extraction structured-output enums) and `memory_relations` (plain words, the validation set for memory-record edge writes)
+- provides helpers to build a compact JSON Schema dict for knowledge-graph (KG) assertion structured outputs, plus `normalize_kg_predicate()` for the ingestion boundary
 
 Start with [Getting started](getting-started.md).
 
@@ -990,7 +1029,7 @@ This repo is intended to be a shared “definitions” component inside the Abst
 - AbstractCore: https://github.com/lpalbou/abstractcore
 - AbstractRuntime: https://github.com/lpalbou/abstractruntime
 
-`abstractsemantics` provides the allowed ids (predicates and entity types) and a small JSON Schema helper. Downstream systems (for example, at the ingestion boundary) can use those definitions to validate and normalize structured outputs.
+`abstractsemantics` provides the allowed ids (predicates, entity types, and memory relations) and a small JSON Schema helper. Downstream systems (for example, at the ingestion boundary) can use those definitions to validate and normalize structured outputs.
 
 See [Architecture](architecture.md).
 
@@ -1005,20 +1044,15 @@ See [Architecture](architecture.md).
 The default registry is packaged next to the module as `abstractsemantics/semantics.yaml` (in this repo: `src/abstractsemantics/semantics.yaml`).
 
 The loader resolves it via `resolve_semantics_registry_path()` in `src/abstractsemantics/registry.py`:
-- if `ABSTRACTSEMANTICS_REGISTRY_PATH` is set, it loads that path
+- if an explicit `path` is passed to `load_semantics_registry()`, it loads that path
+- if the deprecated `ABSTRACTSEMANTICS_REGISTRY_PATH` env var is set (and no explicit path was passed), it loads that path with a `DeprecationWarning`
 - otherwise it loads `semantics.yaml` next to `registry.py`
 
 See [Registry format](registry.md).
 
 ## How do I use a custom registry file?
 
-Option A: environment variable:
-
-```bash
-export ABSTRACTSEMANTICS_REGISTRY_PATH=/absolute/path/to/semantics.yaml
-```
-
-Option B: pass an explicit `path`:
+Pass an explicit `path`:
 
 ```python
 from pathlib import Path
@@ -1027,18 +1061,24 @@ from abstractsemantics import load_semantics_registry
 reg = load_semantics_registry(Path("/absolute/path/to/semantics.yaml"))
 ```
 
+The `ABSTRACTSEMANTICS_REGISTRY_PATH` environment variable still works when no
+explicit path is passed, but it is **deprecated** (env vars are for
+credentials, not configuration) and emits a `DeprecationWarning`.
+
 See [Getting started](getting-started.md).
 
 ## What does the registry loader validate?
 
-`load_semantics_registry()` is intentionally permissive (see `src/abstractsemantics/registry.py`):
+`load_semantics_registry()` applies two standards (see `src/abstractsemantics/registry.py`):
 
-- invalid items are skipped (e.g. non-dicts, missing/blank `id`)
+- duplicate YAML mapping keys fail the load (a pasted second `predicates:` block would otherwise silently replace the vocabulary)
+- `predicates` / `entity_types` are lenient: malformed items are skipped with one warning per section, and duplicate ids keep the first occurrence with a warning
+- `memory_relations` is strict: a malformed item, a CURIE-shaped id, a collision with a `predicates` id, a missing `subject_role`/`object_role`, or a duplicate id fails the load
 - it requires **at least one** valid predicate id (otherwise it raises `ValueError`)
-- it does **not** enforce uniqueness or validate cross-references (`inverse`, `parent`)
+- it does **not** validate cross-references (`inverse`, `parent`)
 - it does **not** expand CURIEs into full IRIs (prefixes are loaded but not applied)
 
-See [Registry format](registry.md).
+A valid registry loads with no warnings. See [Registry format](registry.md).
 
 ## Why does `build_kg_assertion_schema_v0()` raise “no entity type ids”?
 
@@ -1175,9 +1215,19 @@ Upgrade to `0.0.5` or later. Earlier versions shipped without a `py.typed` marke
 
 The environment variable is set to a path that is not there. The message shows the resolved absolute path — relative values resolve against the current working directory, so a value that works from the repo root will not work from a subdirectory. Use an absolute path.
 
+Note that the variable itself is deprecated: pass an explicit path to `load_semantics_registry(path)` instead.
+
 ### `FileNotFoundError: ABSTRACTSEMANTICS_REGISTRY_PATH is not a file: <path>`
 
 The variable points at a directory. Point it at the YAML file itself, not the folder holding it.
+
+### `DeprecationWarning: ABSTRACTSEMANTICS_REGISTRY_PATH is deprecated`
+
+The environment variable still works but is on its way out — configuration goes through explicit parameters, env vars are for credentials. Pass the path directly:
+
+```python
+reg = load_semantics_registry(Path("/absolute/path/to/semantics.yaml"))
+```
 
 ### `ValueError: Invalid YAML in semantics registry <path>: duplicate mapping key 'predicates' (line N)`
 
@@ -1188,6 +1238,10 @@ YAML merge keys (`<<:`) are unaffected and remain valid.
 ### `ValueError: Invalid YAML in semantics registry <path>: <parser error>`
 
 A syntax error such as a bad indent or an unclosed quote. The message includes the line and column reported by the YAML parser.
+
+### `ValueError: Invalid YAML in semantics registry <path>: root is <type>, expected a mapping`
+
+The file parses, but its top level is a list or a scalar instead of a mapping of sections. Wrap the content in the documented top-level keys (`version`, `prefixes`, `predicates`, `entity_types`, `memory_relations`). An empty file reports "no predicates" instead.
 
 ### `ValueError: Semantics registry has no predicates: <path>`
 
@@ -1202,6 +1256,10 @@ predicates:
 ## Memory-relation declarations
 
 These failures raise on load rather than degrading, because a declared relation immediately joins `memory_record_predicate_ids()` and its consumers write edges into append-only journals. See [Registry format](registry.md) for the section's full rules.
+
+### `ValueError: ... memory_relations item N is not a mapping` / `has a missing or blank 'id'`
+
+A `memory_relations` entry is not a mapping with a non-empty string `id` — usually a wrong indent level. Unlike `predicates`/`entity_types`, this section never skips a malformed item: a silently dropped declaration would shrink the validation set, and the first symptom would be a distant writer refusing a valid relation. Fix the entry; each one needs `id`, `subject_role`, and `object_role`.
 
 ### `ValueError: ... memory relation id '<id>' must be a plain word (no CURIE prefix)`
 
@@ -1281,9 +1339,9 @@ A negative bound was passed. Use `max_assertions=0` for "no maximum" — negativ
 
 ### `resolve_schema_ref()` returns `None`
 
-The `$ref` string did not match a known reference. The only supported value is `KG_ASSERTION_SCHEMA_REF_V0` (`"abstractsemantics:kg_assertion_schema_v0"`); check for a typo or surrounding whitespace.
+The `$ref` string did not match a known reference. The only supported value is `KG_ASSERTION_SCHEMA_REF_V0` (`"abstractsemantics:kg_assertion_schema_v0"`); check for a typo (surrounding whitespace is stripped for you).
 
-`resolve_schema_ref()` also always builds with default arguments and the default registry. If you need custom bounds, aliases, or a custom registry, call `build_kg_assertion_schema_v0()` directly. See [KG assertion JSON Schema](schema.md).
+`resolve_schema_ref()` also always builds with default arguments and default registry resolution (it calls `load_semantics_registry()` with no path). If you need custom bounds, aliases, or a custom registry, call `build_kg_assertion_schema_v0()` directly. See [KG assertion JSON Schema](schema.md).
 
 ## Predicate normalization
 
@@ -1805,12 +1863,21 @@ class SemanticsRegistry:
 def resolve_semantics_registry_path() -> Path:
     """Resolve the registry YAML path.
 
-    Env override:
-    - ABSTRACTSEMANTICS_REGISTRY_PATH (relative paths resolve against the
-      current working directory; errors always name the resolved path)
+    DEPRECATED env override:
+    - ABSTRACTSEMANTICS_REGISTRY_PATH is still honored (with a
+      DeprecationWarning) but will be removed: pass an explicit path to
+      load_semantics_registry(path) instead — env vars are for credentials,
+      configuration goes through parameters. (Relative paths resolve against
+      the current working directory; errors always name the resolved path.)
     """
     raw = os.getenv("ABSTRACTSEMANTICS_REGISTRY_PATH")
     if isinstance(raw, str) and raw.strip():
+        warnings.warn(
+            "ABSTRACTSEMANTICS_REGISTRY_PATH is deprecated and will be removed: "
+            "pass an explicit path to load_semantics_registry(path) instead",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         p = Path(raw).expanduser().resolve()
         if not p.exists():
             raise FileNotFoundError(f"ABSTRACTSEMANTICS_REGISTRY_PATH does not exist: {p}")
@@ -1874,7 +1941,18 @@ def _load_yaml(path: Path) -> Dict[str, Any]:
     except ValueError as e:
         # Duplicate-key refusal from the strict loader: name the file too.
         raise ValueError(f"Invalid YAML in semantics registry {path}: {e}") from e
-    return data if isinstance(data, dict) else {}
+    if data is None:
+        # An empty file is absent-shaped: it falls through to the
+        # "no predicates" error, which names the actual gap.
+        return {}
+    if not isinstance(data, dict):
+        # A list or scalar root used to collapse to {} and surface as the
+        # misleading "no predicates" — name the real problem.
+        raise ValueError(
+            f"Invalid YAML in semantics registry {path}: root is "
+            f"{type(data).__name__}, expected a mapping"
+        )
+    return data
 
 
 def _warn_skips(path: Path, section: str, skipped: int) -> None:
@@ -1960,15 +2038,22 @@ def load_semantics_registry(path: Path | None = None) -> SemanticsRegistry:
     _warn_skips(p, "entity_types", skipped)
 
     memory_relations: list[MemoryRelationDef] = []
-    skipped = 0
-    for item in _as_list(data.get("memory_relations")):
+    for idx, item in enumerate(_as_list(data.get("memory_relations")), start=1):
+        # Malformed items are FATAL here, unlike predicates/entity_types: a
+        # declaration that silently vanishes shrinks
+        # memory_record_predicate_ids(), and the first symptom would be a
+        # distant writer refusing a valid relation (declaration IS permission).
         if not isinstance(item, dict):
-            skipped += 1
-            continue
+            raise ValueError(
+                f"Semantics registry {p}: memory_relations item {idx} is not a mapping — "
+                f"this section is load-fatal; each entry needs 'id', 'subject_role' and 'object_role'"
+            )
         rid = item.get("id")
         if not isinstance(rid, str) or not rid.strip():
-            skipped += 1
-            continue
+            raise ValueError(
+                f"Semantics registry {p}: memory_relations item {idx} has a missing or "
+                f"blank 'id' — this section is load-fatal"
+            )
         equivalent_raw = item.get("equivalent")
         equivalent = tuple(
             e.strip()
@@ -1985,7 +2070,6 @@ def load_semantics_registry(path: Path | None = None) -> SemanticsRegistry:
                 object_role=item.get("object_role") if isinstance(item.get("object_role"), str) else None,
             )
         )
-    _warn_skips(p, "memory_relations", skipped)
 
     # Backlog 0003 item 4: duplicate ids within a section keep FIRST + warn.
     # Set-based consumers were always safe; iterating consumers (enum
@@ -2290,16 +2374,36 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "abstractsemantics"
-version = "0.0.5"
+version = "0.0.6"
 description = "Semantics registry (predicates/types) for AbstractFramework."
+keywords = ["semantics", "knowledge-graph", "vocabulary", "registry", "json-schema", "predicates", "ontology", "curie"]
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Laurent-Philippe Albou" }]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Libraries",
+  "Typing :: Typed",
+]
 dependencies = [
   "PyYAML>=6.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/lpalbou/AbstractSemantics"
+Repository = "https://github.com/lpalbou/AbstractSemantics"
+Changelog = "https://github.com/lpalbou/AbstractSemantics/blob/main/CHANGELOG.md"
+Issues = "https://github.com/lpalbou/AbstractSemantics/issues"
 
 [project.optional-dependencies]
 apple = []
@@ -2316,6 +2420,9 @@ exclude = ["tests*"]
 
 [tool.setuptools.package-data]
 abstractsemantics = ["*.yaml", "*.yml", "py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 ```
 ---
 
@@ -2458,14 +2565,20 @@ def test_loader_enforces_memory_relation_invariants(tmp_path):
     with pytest.raises(ValueError, match="plain word"):
         load_semantics_registry(curie)
 
+    # The collision check only triggers for a PLAIN-WORD predicate id: a
+    # CURIE-shaped relation id trips the plain-word rule first and never
+    # reaches it, so the fixture needs a plain-word predicate.
     collide = tmp_path / "collide.yaml"
     collide.write_text(
-        base + 'memory_relations:\n  - id: "title"\n    subject_role: a\n    object_role: b\n'.replace(
-            '"title"', '"dcterms:title"'
-        ),
+        "version: 1\n"
+        "predicates:\n"
+        '  - id: "title"\n'
+        "entity_types:\n"
+        '  - id: "schema:Thing"\n'
+        'memory_relations:\n  - id: "title"\n    subject_role: a\n    object_role: b\n',
         encoding="utf-8",
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="collides"):
         load_semantics_registry(collide)
 
     no_roles = tmp_path / "noroles.yaml"
@@ -2592,6 +2705,61 @@ def test_duplicate_memory_relation_ids_are_fatal(tmp_path):
     )
     with pytest.raises(ValueError, match="duplicate memory relation id"):
         load_semantics_registry(f)
+
+
+def test_non_mapping_root_names_the_real_problem(tmp_path):
+    """A list or scalar root used to collapse to {} and surface as the
+    misleading 'no predicates' error; it now names the actual shape. An
+    EMPTY file stays absent-shaped and keeps the 'no predicates' message."""
+    import pytest
+
+    listroot = tmp_path / "listroot.yaml"
+    listroot.write_text('- id: "dcterms:title"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="root is list, expected a mapping"):
+        load_semantics_registry(listroot)
+
+    empty = tmp_path / "empty.yaml"
+    empty.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="no predicates"):
+        load_semantics_registry(empty)
+
+
+def test_malformed_memory_relation_items_are_fatal(tmp_path):
+    """Unlike predicates/entity_types, a memory_relations item that is not a
+    mapping with a non-empty string 'id' REFUSES the load: a skipped
+    declaration would silently shrink memory_record_predicate_ids(), and the
+    first symptom would be a distant writer refusing a valid relation."""
+    import pytest
+
+    nondict = tmp_path / "nondict.yaml"
+    nondict.write_text(_BASE + "memory_relations:\n  - just-a-string\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="not a mapping"):
+        load_semantics_registry(nondict)
+
+    noid = tmp_path / "noid.yaml"
+    noid.write_text(_BASE + 'memory_relations:\n  - {label: "no id"}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="missing or blank 'id'"):
+        load_semantics_registry(noid)
+
+
+def test_registry_path_env_var_is_deprecated(tmp_path, monkeypatch):
+    """ABSTRACTSEMANTICS_REGISTRY_PATH still works but warns: configuration
+    goes through the explicit `path` parameter; env vars are for credentials
+    only. An explicit path bypasses the env var and must stay silent."""
+    import pytest
+    import warnings as _w
+
+    f = tmp_path / "custom.yaml"
+    f.write_text(_BASE, encoding="utf-8")
+    monkeypatch.setenv("ABSTRACTSEMANTICS_REGISTRY_PATH", str(f))
+    with pytest.warns(DeprecationWarning, match="ABSTRACTSEMANTICS_REGISTRY_PATH"):
+        reg = load_semantics_registry()
+    assert reg.predicate_ids() == {"dcterms:title"}
+
+    with _w.catch_warnings():
+        _w.simplefilter("error")
+        reg2 = load_semantics_registry(f)
+    assert reg2.predicate_ids() == {"dcterms:title"}
 
 
 def test_merge_keys_still_load(tmp_path):
@@ -2799,6 +2967,52 @@ def test_indeterminate_aliases_are_not_offered() -> None:
 
 All notable changes to this package are documented in this file.
 
+## [0.0.6] - 2026-12-30
+
+### Changed
+
+- **Malformed `memory_relations` items now fail the load.** An entry that is
+  not a mapping, or has a missing or blank `id`, raises `ValueError` naming
+  the file and the item instead of being skipped with a warning. This section
+  feeds `memory_record_predicate_ids()`, whose consumers write append-only
+  journals, so a dropped declaration must be impossible. If a custom registry
+  relied on malformed relation entries being ignored, fix or remove those
+  entries.
+- **A registry whose YAML root is not a mapping now fails with a clear
+  message** (`root is list, expected a mapping`) instead of the misleading
+  "has no predicates" error. An empty file still reports "no predicates".
+- **`ABSTRACTSEMANTICS_REGISTRY_PATH` is deprecated.** It is still honored
+  when no explicit path is passed, but emits a `DeprecationWarning` and will
+  be removed in a future release. Pass an explicit path to
+  `load_semantics_registry(path)` instead.
+
+### Added
+
+- **Agent skill** at `skills/abstractsemantics/`: an installable operating
+  guide that teaches AI agents to use the package (vocabularies, schema
+  building, predicate normalization, memory-relation validation). See the
+  "For AI agents" section in `README.md`.
+- Packaging metadata: `[project.urls]`, `keywords`, and classifiers
+  (including `Typing :: Typed` and the supported Python versions).
+
+### Documentation
+
+- `docs/faq.md` and `docs/registry.md` now describe the loader's actual
+  validation: duplicate YAML mapping keys fail the load, `predicates` /
+  `entity_types` load leniently with warnings and keep-first deduplication,
+  and `memory_relations` is validated strictly.
+- Diagrams in `README.md` and `docs/architecture.md` now render on GitHub.
+- Corrected the `dcterms:creator` example direction in `docs/schema.md` and
+  documented the schema builder's bounds rules (`max_assertions=0` means
+  unbounded; negative bounds raise `ValueError`).
+- Smaller corrections in `getting-started.md`, `troubleshooting.md`, and
+  `llms.txt`; `llms-full.txt` regenerated.
+
+### Internal
+
+- CI also tests Python 3.13 and 3.14. `pytest` from the repository root now
+  collects only `tests/`.
+
 ## [0.0.5] - 2026-08-06
 
 ### Added
@@ -2918,7 +3132,7 @@ A valid registry loads with no warnings.
 
 - A complete, user-facing documentation set under `docs/` (entrypoint: `docs/getting-started.md`).
 - `llms.txt` and a generated `llms-full.txt` snapshot for agentic/LLM tooling (generator: `scripts/generate_llms_full.py`).
-- Repository policies and project docs: `CONTRIBUTING.md`, `SECURITY.md`, `ACKNOWLEDMENTS.md`, and `LICENSE`.
+- Repository policies and project docs: `CONTRIBUTING.md`, `SECURITY.md`, `ACKNOWLEDGMENTS.md`, and `LICENSE`.
 
 ### Changed
 
@@ -3130,6 +3344,157 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+## skills/abstractsemantics/SKILL.md
+
+---
+name: abstractsemantics
+description: Use AbstractSemantics (import abstractsemantics), the AbstractFramework vocabulary registry, to load the shared predicate/entity-type/memory-relation ids, build the bounded KG-assertion JSON Schema for LLM structured outputs, and normalize extractor-emitted predicates at an ingestion boundary. Use when validating knowledge-graph assertions, building extraction schemas, checking memory-record edge predicates or their direction roles, or resolving the abstractsemantics:kg_assertion_schema_v0 $ref.
+license: MIT
+compatibility: Python 3.10+. No network, no storage; only dependency is PyYAML.
+metadata:
+  package-version: "0.0.6"
+---
+
+# Use AbstractSemantics
+
+Purpose: the single vocabulary authority for AbstractFramework knowledge graphs and memory
+records. It ships **definitions only** — allowed ids and a JSON Schema builder. It does not
+store or query triples, run models, expand CURIEs into IRIs, or make network calls; storage
+and querying belong to consumers such as AbstractMemory and AbstractRuntime.
+
+## Install and verify
+
+```bash
+python -m pip install abstractsemantics
+```
+
+```python
+from importlib.metadata import version
+from abstractsemantics import load_semantics_registry
+print(version("abstractsemantics"))
+reg = load_semantics_registry()
+assert reg.predicate_ids() and reg.entity_type_ids() and reg.memory_relation_ids()
+```
+
+Compare the printed version with `metadata.package-version` above; if they differ, the
+installed version's docs win. A `ModuleNotFoundError` means the environment shadows or lacks
+the package — install it (editable in a source checkout: `pip install -e ".[dev]"`).
+
+## Mental model
+
+- The registry declares **three disjoint vocabularies**: `predicates` and `entity_types`
+  (CURIEs like `dcterms:hasPart`, feeding the KG-extraction structured-output enums) and
+  `memory_relations` (plain words like `derived_from`, the validation set for memory-record
+  edge writes). Memory words never appear in the KG enum, and vice versa.
+- **One spelling per predicate at rest.** Aliases exist only at the model boundary: the schema
+  builder may OFFER them (`include_predicate_aliases=True`), and `normalize_kg_predicate()`
+  ACCEPTS them back to the canonical id before anything persists.
+- `normalize_kg_predicate()` returns the canonical id, or **`None` for anything unknown** —
+  refuse or label a `None`; never guess a meaning.
+- Each memory relation carries `subject_role`/`object_role` (e.g. `supports`: `evidence` →
+  `claim`) — the machine-readable edge direction writers validate against.
+- The registry loads from packaged YAML by default, or from an explicit
+  `load_semantics_registry(path)`. The `ABSTRACTSEMANTICS_REGISTRY_PATH` env var is
+  deprecated (still honored, emits `DeprecationWarning`).
+- Error contract: loading and schema building raise `ValueError` with the file named
+  (`FileNotFoundError` for a bad env-var path); a valid registry loads with zero warnings.
+
+## Capability map
+
+- Load the registry: `load_semantics_registry(path=None) -> SemanticsRegistry` (fields
+  `version`, `prefixes`, `predicates`, `entity_types`, `memory_relations`).
+- Id sets: `reg.predicate_ids()`, `reg.entity_type_ids()`, `reg.memory_relation_ids()`,
+  `reg.memory_record_predicate_ids()` (relations + `MEMORY_DIGEST_PREDICATE =
+  "dcterms:abstract"` — the validation set for memory-record writes).
+- Build the extraction schema: `build_kg_assertion_schema_v0(registry=None, *,
+  include_predicate_aliases=False, max_assertions=12, min_assertions_when_nonempty=3,
+  max_evidence_quote_len=160, max_original_context_len=280) -> dict`.
+- Resolve the stable ref: `resolve_schema_ref({"$ref": KG_ASSERTION_SCHEMA_REF_V0})`
+  (`"abstractsemantics:kg_assertion_schema_v0"`; returns `None` for unknown refs; always
+  default arguments).
+- Normalize a predicate: `normalize_kg_predicate(predicate, registry=None) -> str | None`;
+  alias map `KG_PREDICATE_ALIAS_MAP_V0`, offered aliases `KG_PREDICATE_ALIASES_V0`.
+- Not provided: triple storage or queries, CURIE→IRI expansion, cross-reference validation
+  (`inverse`/`parent` are navigational hints), provider or model configuration. It writes no
+  files and makes no network calls.
+
+## Recipes
+
+End-to-end extraction boundary (the main job):
+
+```python
+from abstractsemantics import build_kg_assertion_schema_v0, load_semantics_registry, normalize_kg_predicate
+
+reg = load_semantics_registry()          # load ONCE; registry=None re-reads YAML per call
+schema = build_kg_assertion_schema_v0(registry=reg, include_predicate_aliases=True)
+# ... hand `schema` to the LLM as the structured-output contract, get `assertions` back ...
+for a in assertions:
+    canonical = normalize_kg_predicate(a["predicate"], reg)
+    if canonical is None:
+        continue                          # refuse or label unknown — never guess
+    a["predicate"] = canonical            # one spelling at rest
+```
+
+Validate a memory-record edge and its direction:
+
+```python
+from abstractsemantics import load_semantics_registry
+
+reg = load_semantics_registry()
+allowed = reg.memory_record_predicate_ids()
+rel = next(r for r in reg.memory_relations if r.id == "supports")
+# rel.subject_role == "evidence", rel.object_role == "claim": subject supports object
+assert "supports" in allowed and "dcterms:abstract" in allowed
+```
+
+Load a custom registry (held to the same validation rules as the shipped one):
+
+```python
+from pathlib import Path
+from abstractsemantics import load_semantics_registry
+
+reg = load_semantics_registry(Path("<ABSOLUTE_PATH>/semantics.yaml"))
+```
+
+## Rules and sharp edges
+
+- Enabling `include_predicate_aliases=True` **obligates** calling
+  `normalize_kg_predicate()` before persisting; skipping it silently mints a second spelling
+  at rest. Keep aliases off unless you control the ingestion boundary.
+- Build the schema and normalize against the **same registry object** — mixing a custom
+  registry with the default one makes offered spellings fail normalization.
+- Matching is whitespace-stripped then exact and case-sensitive (`Dcterms:hasPart` ≠
+  `dcterms:hasPart`).
+- In per-assertion loops always pass `registry=reg`; omitting it reloads the YAML from disk
+  on every call.
+- `memory_relations` validation is strict at load: malformed items, CURIE-shaped ids,
+  collisions with `predicates` ids, missing roles, or duplicates all raise. Relation ids are
+  additive-only (append-only journals record them permanently) — never rename or remove one.
+- `max_assertions=0` means unbounded; negative bounds raise `ValueError`.
+
+## When things fail
+
+- `ValueError: Semantics registry has no predicates` — the `predicates` section is missing,
+  empty, or every item was skipped as malformed (a `UserWarning` names the skip count).
+- `ValueError: ... duplicate mapping key` — the YAML declares a section twice; merge the
+  blocks.
+- `ValueError: Semantics registry provided no entity type ids` — the schema builder needs
+  entity types even though the loader does not; add an `entity_types` section.
+- `normalize_kg_predicate()` returns `None` unexpectedly — check case/spelling, whether it is
+  in `KG_PREDICATE_ALIAS_MAP_V0`, and that the canonical target exists in *your* registry.
+- More: the troubleshooting page linked below.
+
+## Go deeper
+
+- [Getting started](https://raw.githubusercontent.com/lpalbou/AbstractSemantics/v0.0.6/docs/getting-started.md) — install, load, build, normalize.
+- [Registry format](https://raw.githubusercontent.com/lpalbou/AbstractSemantics/v0.0.6/docs/registry.md) — YAML shape and every validation rule.
+- [KG assertion JSON Schema](https://raw.githubusercontent.com/lpalbou/AbstractSemantics/v0.0.6/docs/schema.md) — builder contract and `$ref`.
+- [API reference](https://raw.githubusercontent.com/lpalbou/AbstractSemantics/v0.0.6/docs/api.md) — the full public surface.
+- [Troubleshooting](https://raw.githubusercontent.com/lpalbou/AbstractSemantics/v0.0.6/docs/troubleshooting.md) — every error message with cause and fix.
+- [llms-full.txt](https://raw.githubusercontent.com/lpalbou/AbstractSemantics/v0.0.6/llms-full.txt) — the whole documentation corpus in one file.
 
 ---
 

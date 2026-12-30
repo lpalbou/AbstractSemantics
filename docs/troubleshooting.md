@@ -36,9 +36,19 @@ Upgrade to `0.0.5` or later. Earlier versions shipped without a `py.typed` marke
 
 The environment variable is set to a path that is not there. The message shows the resolved absolute path — relative values resolve against the current working directory, so a value that works from the repo root will not work from a subdirectory. Use an absolute path.
 
+Note that the variable itself is deprecated: pass an explicit path to `load_semantics_registry(path)` instead.
+
 ### `FileNotFoundError: ABSTRACTSEMANTICS_REGISTRY_PATH is not a file: <path>`
 
 The variable points at a directory. Point it at the YAML file itself, not the folder holding it.
+
+### `DeprecationWarning: ABSTRACTSEMANTICS_REGISTRY_PATH is deprecated`
+
+The environment variable still works but is on its way out — configuration goes through explicit parameters, env vars are for credentials. Pass the path directly:
+
+```python
+reg = load_semantics_registry(Path("/absolute/path/to/semantics.yaml"))
+```
 
 ### `ValueError: Invalid YAML in semantics registry <path>: duplicate mapping key 'predicates' (line N)`
 
@@ -49,6 +59,10 @@ YAML merge keys (`<<:`) are unaffected and remain valid.
 ### `ValueError: Invalid YAML in semantics registry <path>: <parser error>`
 
 A syntax error such as a bad indent or an unclosed quote. The message includes the line and column reported by the YAML parser.
+
+### `ValueError: Invalid YAML in semantics registry <path>: root is <type>, expected a mapping`
+
+The file parses, but its top level is a list or a scalar instead of a mapping of sections. Wrap the content in the documented top-level keys (`version`, `prefixes`, `predicates`, `entity_types`, `memory_relations`). An empty file reports "no predicates" instead.
 
 ### `ValueError: Semantics registry has no predicates: <path>`
 
@@ -63,6 +77,10 @@ predicates:
 ## Memory-relation declarations
 
 These failures raise on load rather than degrading, because a declared relation immediately joins `memory_record_predicate_ids()` and its consumers write edges into append-only journals. See [Registry format](registry.md) for the section's full rules.
+
+### `ValueError: ... memory_relations item N is not a mapping` / `has a missing or blank 'id'`
+
+A `memory_relations` entry is not a mapping with a non-empty string `id` — usually a wrong indent level. Unlike `predicates`/`entity_types`, this section never skips a malformed item: a silently dropped declaration would shrink the validation set, and the first symptom would be a distant writer refusing a valid relation. Fix the entry; each one needs `id`, `subject_role`, and `object_role`.
 
 ### `ValueError: ... memory relation id '<id>' must be a plain word (no CURIE prefix)`
 
@@ -142,9 +160,9 @@ A negative bound was passed. Use `max_assertions=0` for "no maximum" — negativ
 
 ### `resolve_schema_ref()` returns `None`
 
-The `$ref` string did not match a known reference. The only supported value is `KG_ASSERTION_SCHEMA_REF_V0` (`"abstractsemantics:kg_assertion_schema_v0"`); check for a typo or surrounding whitespace.
+The `$ref` string did not match a known reference. The only supported value is `KG_ASSERTION_SCHEMA_REF_V0` (`"abstractsemantics:kg_assertion_schema_v0"`); check for a typo (surrounding whitespace is stripped for you).
 
-`resolve_schema_ref()` also always builds with default arguments and the default registry. If you need custom bounds, aliases, or a custom registry, call `build_kg_assertion_schema_v0()` directly. See [KG assertion JSON Schema](schema.md).
+`resolve_schema_ref()` also always builds with default arguments and default registry resolution (it calls `load_semantics_registry()` with no path). If you need custom bounds, aliases, or a custom registry, call `build_kg_assertion_schema_v0()` directly. See [KG assertion JSON Schema](schema.md).
 
 ## Predicate normalization
 

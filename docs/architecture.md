@@ -39,7 +39,7 @@ The registry declares three separate id sets, and the distinction is the main th
 
 ## Data flow
 
-1. `load_semantics_registry()` reads YAML (default file or `ABSTRACTSEMANTICS_REGISTRY_PATH`) and returns `SemanticsRegistry`.
+1. `load_semantics_registry()` reads YAML (the packaged default, or an explicit `path` argument) and returns `SemanticsRegistry`.
 2. `build_kg_assertion_schema_v0()` uses the registry ids to build a deterministic JSON Schema dict.
 3. Consumers can reference the schema by `$ref` and resolve it via `resolve_schema_ref()`.
 4. `normalize_kg_predicate()` maps an extractor-emitted predicate back to a canonical registry id at the ingestion boundary.
@@ -49,24 +49,24 @@ The registry declares three separate id sets, and the distinction is the main th
 
 ```mermaid
 flowchart LR
-  subgraph Package[abstractsemantics (this package)]
-    YAML[src/abstractsemantics/semantics.yaml]
-    Loader[registry.load_semantics_registry()]
-    Reg[SemanticsRegistry]
-    Builder[schema.build_kg_assertion_schema_v0()]
-    Ref[schema.resolve_schema_ref()]
-    Norm[schema.normalize_kg_predicate()]
+  subgraph Package["abstractsemantics (this package)"]
+    YAML["src/abstractsemantics/semantics.yaml"]
+    Loader["registry.load_semantics_registry()"]
+    Reg["SemanticsRegistry"]
+    Builder["schema.build_kg_assertion_schema_v0()"]
+    Ref["schema.resolve_schema_ref()"]
+    Norm["schema.normalize_kg_predicate()"]
   end
 
   YAML --> Loader --> Reg --> Builder
   Ref --> Builder
   Reg --> Norm
-  Builder --> JsonSchema[JSON Schema dict]
+  Builder --> JsonSchema["JSON Schema dict"]
 
-  subgraph Consumers[Typical consumers (external)]
-    Runtime[AbstractRuntime / ingestion validation]
-    Memory[Memory-record writers]
-    Other[Other tools (UIs, pipelines, storage layers)]
+  subgraph Consumers["Typical consumers (external)"]
+    Runtime["AbstractRuntime / ingestion validation"]
+    Memory["Memory-record writers"]
+    Other["Other tools (UIs, pipelines, storage layers)"]
   end
 
   Reg --> Runtime
@@ -83,14 +83,14 @@ The loader applies two different standards, chosen by what each section feeds.
 
 ```mermaid
 flowchart TD
-  Load[load_semantics_registry()] --> Parse{Section}
-  Parse -->|predicates / entity_types| Soft[Lenient: skip malformed items, warn once per section, keep first duplicate id]
-  Parse -->|memory_relations| Hard[Strict: raise on CURIE-shaped id, predicate collision, missing direction role, or duplicate id]
-  Soft --> Enum[Structured-output enums fail soft]
-  Hard --> Journal[Append-only journal writers must never engrave a typo]
+  Load["load_semantics_registry()"] --> Parse{"Section"}
+  Parse -->|"predicates / entity_types"| Soft["Lenient: skip malformed items, warn once per section, keep first duplicate id"]
+  Parse -->|"memory_relations"| Hard["Strict: raise on malformed item, CURIE-shaped id, predicate collision, missing direction role, or duplicate id"]
+  Soft --> Enum["Structured-output enums fail soft"]
+  Hard --> Journal["Append-only journal writers must never engrave a typo"]
 ```
 
-`predicates` and `entity_types` feed model-facing enums, where a missing id degrades a result. `memory_relations` feeds writers that record edges permanently, where a wrong id is unrecoverable — so load is the last cheap place to fail. Structural failures apply to every registry, including one supplied through `ABSTRACTSEMANTICS_REGISTRY_PATH`.
+`predicates` and `entity_types` feed model-facing enums, where a missing id degrades a result. `memory_relations` feeds writers that record edges permanently, where a wrong id is unrecoverable — so load is the last cheap place to fail. Structural failures apply to every registry, including a custom one passed to `load_semantics_registry(path)`.
 
 ## Design notes (grounded in code)
 

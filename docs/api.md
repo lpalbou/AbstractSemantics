@@ -12,8 +12,8 @@
 - `MEMORY_DIGEST_PREDICATE: str` — `"dcterms:abstract"`, the digest predicate for memory records
 - `resolve_semantics_registry_path() -> pathlib.Path`
   - default: `abstractsemantics/semantics.yaml` (in this repo: `src/abstractsemantics/semantics.yaml`)
-  - override: `ABSTRACTSEMANTICS_REGISTRY_PATH`
-- `load_semantics_registry(path: pathlib.Path | None = None) -> SemanticsRegistry`
+  - deprecated override: `ABSTRACTSEMANTICS_REGISTRY_PATH` (still honored, with a `DeprecationWarning`; pass an explicit `path` to `load_semantics_registry()` instead)
+- `load_semantics_registry(path: pathlib.Path | None = None) -> SemanticsRegistry` — `path` is the supported way to load a custom registry
 
 ### Registry entry shapes (returned objects)
 

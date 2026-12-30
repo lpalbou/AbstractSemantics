@@ -17,7 +17,7 @@ Companion file:
 - `llms-full.txt` is an expanded snapshot generated from this manifest that embeds the contents of all repository-local links (external links are not embedded). Use it when you have a large context window or need offline grounding.
 
 Key behavior notes (source of truth: `src/abstractsemantics/`):
-- Default registry is packaged as `abstractsemantics/semantics.yaml` (override via `ABSTRACTSEMANTICS_REGISTRY_PATH` in `src/abstractsemantics/registry.py`).
+- Default registry is packaged as `abstractsemantics/semantics.yaml` (override by passing an explicit path to `load_semantics_registry()`; the `ABSTRACTSEMANTICS_REGISTRY_PATH` env var is deprecated but still honored with a `DeprecationWarning`).
 - The registry declares three separate id sets: `predicates` and `entity_types` (CURIEs, feeding the structured-output enums) and `memory_relations` (plain words, feeding memory-record edge validation). `predicates` and `memory_relations` are disjoint.
 - `predicates`/`entity_types` load leniently (malformed items are skipped with a warning); `memory_relations` problems fail the load.
 - `$ref` resolution uses schema builder defaults (`resolve_schema_ref()` calls `build_kg_assertion_schema_v0()` with default args; predicate aliases are off unless you build directly in `src/abstractsemantics/schema.py`).
@@ -57,6 +57,10 @@ Key behavior notes (source of truth: `src/abstractsemantics/`):
 - [Security policy](SECURITY.md): responsible vulnerability reporting
 - [Acknowledgments](ACKNOWLEDGMENTS.md): credits and upstream projects/standards
 - [License](LICENSE): license terms
+
+## Agent Skill
+
+- [abstractsemantics skill](skills/abstractsemantics/SKILL.md): installable operating guide for AI agents using this package (install, mental model, recipes, sharp edges)
 
 ## Ecosystem (external)
 

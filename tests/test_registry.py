@@ -134,14 +134,20 @@ def test_loader_enforces_memory_relation_invariants(tmp_path):
     with pytest.raises(ValueError, match="plain word"):
         load_semantics_registry(curie)
 
+    # The collision check only triggers for a PLAIN-WORD predicate id: a
+    # CURIE-shaped relation id trips the plain-word rule first and never
+    # reaches it, so the fixture needs a plain-word predicate.
     collide = tmp_path / "collide.yaml"
     collide.write_text(
-        base + 'memory_relations:\n  - id: "title"\n    subject_role: a\n    object_role: b\n'.replace(
-            '"title"', '"dcterms:title"'
-        ),
+        "version: 1\n"
+        "predicates:\n"
+        '  - id: "title"\n'
+        "entity_types:\n"
+        '  - id: "schema:Thing"\n'
+        'memory_relations:\n  - id: "title"\n    subject_role: a\n    object_role: b\n',
         encoding="utf-8",
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="collides"):
         load_semantics_registry(collide)
 
     no_roles = tmp_path / "noroles.yaml"
@@ -268,6 +274,61 @@ def test_duplicate_memory_relation_ids_are_fatal(tmp_path):
     )
     with pytest.raises(ValueError, match="duplicate memory relation id"):
         load_semantics_registry(f)
+
+
+def test_non_mapping_root_names_the_real_problem(tmp_path):
+    """A list or scalar root used to collapse to {} and surface as the
+    misleading 'no predicates' error; it now names the actual shape. An
+    EMPTY file stays absent-shaped and keeps the 'no predicates' message."""
+    import pytest
+
+    listroot = tmp_path / "listroot.yaml"
+    listroot.write_text('- id: "dcterms:title"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="root is list, expected a mapping"):
+        load_semantics_registry(listroot)
+
+    empty = tmp_path / "empty.yaml"
+    empty.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="no predicates"):
+        load_semantics_registry(empty)
+
+
+def test_malformed_memory_relation_items_are_fatal(tmp_path):
+    """Unlike predicates/entity_types, a memory_relations item that is not a
+    mapping with a non-empty string 'id' REFUSES the load: a skipped
+    declaration would silently shrink memory_record_predicate_ids(), and the
+    first symptom would be a distant writer refusing a valid relation."""
+    import pytest
+
+    nondict = tmp_path / "nondict.yaml"
+    nondict.write_text(_BASE + "memory_relations:\n  - just-a-string\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="not a mapping"):
+        load_semantics_registry(nondict)
+
+    noid = tmp_path / "noid.yaml"
+    noid.write_text(_BASE + 'memory_relations:\n  - {label: "no id"}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="missing or blank 'id'"):
+        load_semantics_registry(noid)
+
+
+def test_registry_path_env_var_is_deprecated(tmp_path, monkeypatch):
+    """ABSTRACTSEMANTICS_REGISTRY_PATH still works but warns: configuration
+    goes through the explicit `path` parameter; env vars are for credentials
+    only. An explicit path bypasses the env var and must stay silent."""
+    import pytest
+    import warnings as _w
+
+    f = tmp_path / "custom.yaml"
+    f.write_text(_BASE, encoding="utf-8")
+    monkeypatch.setenv("ABSTRACTSEMANTICS_REGISTRY_PATH", str(f))
+    with pytest.warns(DeprecationWarning, match="ABSTRACTSEMANTICS_REGISTRY_PATH"):
+        reg = load_semantics_registry()
+    assert reg.predicate_ids() == {"dcterms:title"}
+
+    with _w.catch_warnings():
+        _w.simplefilter("error")
+        reg2 = load_semantics_registry(f)
+    assert reg2.predicate_ids() == {"dcterms:title"}
 
 
 def test_merge_keys_still_load(tmp_path):

@@ -2,6 +2,52 @@
 
 All notable changes to this package are documented in this file.
 
+## [0.0.6] - 2026-12-30
+
+### Changed
+
+- **Malformed `memory_relations` items now fail the load.** An entry that is
+  not a mapping, or has a missing or blank `id`, raises `ValueError` naming
+  the file and the item instead of being skipped with a warning. This section
+  feeds `memory_record_predicate_ids()`, whose consumers write append-only
+  journals, so a dropped declaration must be impossible. If a custom registry
+  relied on malformed relation entries being ignored, fix or remove those
+  entries.
+- **A registry whose YAML root is not a mapping now fails with a clear
+  message** (`root is list, expected a mapping`) instead of the misleading
+  "has no predicates" error. An empty file still reports "no predicates".
+- **`ABSTRACTSEMANTICS_REGISTRY_PATH` is deprecated.** It is still honored
+  when no explicit path is passed, but emits a `DeprecationWarning` and will
+  be removed in a future release. Pass an explicit path to
+  `load_semantics_registry(path)` instead.
+
+### Added
+
+- **Agent skill** at `skills/abstractsemantics/`: an installable operating
+  guide that teaches AI agents to use the package (vocabularies, schema
+  building, predicate normalization, memory-relation validation). See the
+  "For AI agents" section in `README.md`.
+- Packaging metadata: `[project.urls]`, `keywords`, and classifiers
+  (including `Typing :: Typed` and the supported Python versions).
+
+### Documentation
+
+- `docs/faq.md` and `docs/registry.md` now describe the loader's actual
+  validation: duplicate YAML mapping keys fail the load, `predicates` /
+  `entity_types` load leniently with warnings and keep-first deduplication,
+  and `memory_relations` is validated strictly.
+- Diagrams in `README.md` and `docs/architecture.md` now render on GitHub.
+- Corrected the `dcterms:creator` example direction in `docs/schema.md` and
+  documented the schema builder's bounds rules (`max_assertions=0` means
+  unbounded; negative bounds raise `ValueError`).
+- Smaller corrections in `getting-started.md`, `troubleshooting.md`, and
+  `llms.txt`; `llms-full.txt` regenerated.
+
+### Internal
+
+- CI also tests Python 3.13 and 3.14. `pytest` from the repository root now
+  collects only `tests/`.
+
 ## [0.0.5] - 2026-08-06
 
 ### Added
@@ -121,7 +167,7 @@ A valid registry loads with no warnings.
 
 - A complete, user-facing documentation set under `docs/` (entrypoint: `docs/getting-started.md`).
 - `llms.txt` and a generated `llms-full.txt` snapshot for agentic/LLM tooling (generator: `scripts/generate_llms_full.py`).
-- Repository policies and project docs: `CONTRIBUTING.md`, `SECURITY.md`, `ACKNOWLEDMENTS.md`, and `LICENSE`.
+- Repository policies and project docs: `CONTRIBUTING.md`, `SECURITY.md`, `ACKNOWLEDGMENTS.md`, and `LICENSE`.
 
 ### Changed
 

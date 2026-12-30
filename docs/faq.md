@@ -4,8 +4,8 @@
 
 `abstractsemantics` is a small Python package that:
 
-- ships a YAML semantics registry (`predicates` + `entity_types`)
-- provides helpers to build a compact JSON Schema dict for knowledge-graph (KG) assertion structured outputs
+- ships a YAML semantics registry with three vocabularies: `predicates` and `entity_types` (CURIEs, feeding the KG-extraction structured-output enums) and `memory_relations` (plain words, the validation set for memory-record edge writes)
+- provides helpers to build a compact JSON Schema dict for knowledge-graph (KG) assertion structured outputs, plus `normalize_kg_predicate()` for the ingestion boundary
 
 Start with [Getting started](getting-started.md).
 
@@ -17,7 +17,7 @@ This repo is intended to be a shared “definitions” component inside the Abst
 - AbstractCore: https://github.com/lpalbou/abstractcore
 - AbstractRuntime: https://github.com/lpalbou/abstractruntime
 
-`abstractsemantics` provides the allowed ids (predicates and entity types) and a small JSON Schema helper. Downstream systems (for example, at the ingestion boundary) can use those definitions to validate and normalize structured outputs.
+`abstractsemantics` provides the allowed ids (predicates, entity types, and memory relations) and a small JSON Schema helper. Downstream systems (for example, at the ingestion boundary) can use those definitions to validate and normalize structured outputs.
 
 See [Architecture](architecture.md).
 
@@ -32,20 +32,15 @@ See [Architecture](architecture.md).
 The default registry is packaged next to the module as `abstractsemantics/semantics.yaml` (in this repo: `src/abstractsemantics/semantics.yaml`).
 
 The loader resolves it via `resolve_semantics_registry_path()` in `src/abstractsemantics/registry.py`:
-- if `ABSTRACTSEMANTICS_REGISTRY_PATH` is set, it loads that path
+- if an explicit `path` is passed to `load_semantics_registry()`, it loads that path
+- if the deprecated `ABSTRACTSEMANTICS_REGISTRY_PATH` env var is set (and no explicit path was passed), it loads that path with a `DeprecationWarning`
 - otherwise it loads `semantics.yaml` next to `registry.py`
 
 See [Registry format](registry.md).
 
 ## How do I use a custom registry file?
 
-Option A: environment variable:
-
-```bash
-export ABSTRACTSEMANTICS_REGISTRY_PATH=/absolute/path/to/semantics.yaml
-```
-
-Option B: pass an explicit `path`:
+Pass an explicit `path`:
 
 ```python
 from pathlib import Path
@@ -54,18 +49,24 @@ from abstractsemantics import load_semantics_registry
 reg = load_semantics_registry(Path("/absolute/path/to/semantics.yaml"))
 ```
 
+The `ABSTRACTSEMANTICS_REGISTRY_PATH` environment variable still works when no
+explicit path is passed, but it is **deprecated** (env vars are for
+credentials, not configuration) and emits a `DeprecationWarning`.
+
 See [Getting started](getting-started.md).
 
 ## What does the registry loader validate?
 
-`load_semantics_registry()` is intentionally permissive (see `src/abstractsemantics/registry.py`):
+`load_semantics_registry()` applies two standards (see `src/abstractsemantics/registry.py`):
 
-- invalid items are skipped (e.g. non-dicts, missing/blank `id`)
+- duplicate YAML mapping keys fail the load (a pasted second `predicates:` block would otherwise silently replace the vocabulary)
+- `predicates` / `entity_types` are lenient: malformed items are skipped with one warning per section, and duplicate ids keep the first occurrence with a warning
+- `memory_relations` is strict: a malformed item, a CURIE-shaped id, a collision with a `predicates` id, a missing `subject_role`/`object_role`, or a duplicate id fails the load
 - it requires **at least one** valid predicate id (otherwise it raises `ValueError`)
-- it does **not** enforce uniqueness or validate cross-references (`inverse`, `parent`)
+- it does **not** validate cross-references (`inverse`, `parent`)
 - it does **not** expand CURIEs into full IRIs (prefixes are loaded but not applied)
 
-See [Registry format](registry.md).
+A valid registry loads with no warnings. See [Registry format](registry.md).
 
 ## Why does `build_kg_assertion_schema_v0()` raise “no entity type ids”?
 

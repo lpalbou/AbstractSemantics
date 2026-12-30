@@ -89,12 +89,21 @@ class SemanticsRegistry:
 def resolve_semantics_registry_path() -> Path:
     """Resolve the registry YAML path.
 
-    Env override:
-    - ABSTRACTSEMANTICS_REGISTRY_PATH (relative paths resolve against the
-      current working directory; errors always name the resolved path)
+    DEPRECATED env override:
+    - ABSTRACTSEMANTICS_REGISTRY_PATH is still honored (with a
+      DeprecationWarning) but will be removed: pass an explicit path to
+      load_semantics_registry(path) instead — env vars are for credentials,
+      configuration goes through parameters. (Relative paths resolve against
+      the current working directory; errors always name the resolved path.)
     """
     raw = os.getenv("ABSTRACTSEMANTICS_REGISTRY_PATH")
     if isinstance(raw, str) and raw.strip():
+        warnings.warn(
+            "ABSTRACTSEMANTICS_REGISTRY_PATH is deprecated and will be removed: "
+            "pass an explicit path to load_semantics_registry(path) instead",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         p = Path(raw).expanduser().resolve()
         if not p.exists():
             raise FileNotFoundError(f"ABSTRACTSEMANTICS_REGISTRY_PATH does not exist: {p}")
@@ -158,7 +167,18 @@ def _load_yaml(path: Path) -> Dict[str, Any]:
     except ValueError as e:
         # Duplicate-key refusal from the strict loader: name the file too.
         raise ValueError(f"Invalid YAML in semantics registry {path}: {e}") from e
-    return data if isinstance(data, dict) else {}
+    if data is None:
+        # An empty file is absent-shaped: it falls through to the
+        # "no predicates" error, which names the actual gap.
+        return {}
+    if not isinstance(data, dict):
+        # A list or scalar root used to collapse to {} and surface as the
+        # misleading "no predicates" — name the real problem.
+        raise ValueError(
+            f"Invalid YAML in semantics registry {path}: root is "
+            f"{type(data).__name__}, expected a mapping"
+        )
+    return data
 
 
 def _warn_skips(path: Path, section: str, skipped: int) -> None:
@@ -244,15 +264,22 @@ def load_semantics_registry(path: Path | None = None) -> SemanticsRegistry:
     _warn_skips(p, "entity_types", skipped)
 
     memory_relations: list[MemoryRelationDef] = []
-    skipped = 0
-    for item in _as_list(data.get("memory_relations")):
+    for idx, item in enumerate(_as_list(data.get("memory_relations")), start=1):
+        # Malformed items are FATAL here, unlike predicates/entity_types: a
+        # declaration that silently vanishes shrinks
+        # memory_record_predicate_ids(), and the first symptom would be a
+        # distant writer refusing a valid relation (declaration IS permission).
         if not isinstance(item, dict):
-            skipped += 1
-            continue
+            raise ValueError(
+                f"Semantics registry {p}: memory_relations item {idx} is not a mapping — "
+                f"this section is load-fatal; each entry needs 'id', 'subject_role' and 'object_role'"
+            )
         rid = item.get("id")
         if not isinstance(rid, str) or not rid.strip():
-            skipped += 1
-            continue
+            raise ValueError(
+                f"Semantics registry {p}: memory_relations item {idx} has a missing or "
+                f"blank 'id' — this section is load-fatal"
+            )
         equivalent_raw = item.get("equivalent")
         equivalent = tuple(
             e.strip()
@@ -269,7 +296,6 @@ def load_semantics_registry(path: Path | None = None) -> SemanticsRegistry:
                 object_role=item.get("object_role") if isinstance(item.get("object_role"), str) else None,
             )
         )
-    _warn_skips(p, "memory_relations", skipped)
 
     # Backlog 0003 item 4: duplicate ids within a section keep FIRST + warn.
     # Set-based consumers were always safe; iterating consumers (enum
